@@ -163,24 +163,31 @@ private final class DownloadedMediaStoreContext {
                         })
                     } else if let file = media.media as? TelegramMediaFile, file.isVideo {
                         let tempFile = TempBox.shared.tempFile(fileName: filename ?? "file.mov")
-                        
+
+                        do {
+                            try FileManager.default.copyItem(atPath: data.path, toPath: tempFile.path)
+                        } catch {
+                            Logger.shared.log("StoreDownloadedMedia", "failed to copy video to temp: \(error)")
+                            TempBox.shared.dispose(tempFile)
+                            return
+                        }
+
                         PHPhotoLibrary.shared().performChanges({
-                            if let _ = try? FileManager.default.copyItem(atPath: data.path, toPath: tempFile.path) {
-                                let creationRequest = PHAssetCreationRequest.forAsset()
-                                let options = PHAssetResourceCreationOptions()
-                                if let filename = filename {
-                                    options.originalFilename = filename
-                                }
-                                creationRequest.addResource(with: .video, fileURL: URL(fileURLWithPath: tempFile.path), options: options)
-                                creationRequest.creationDate = creationDate
-                                let request = PHAssetCollectionChangeRequest(for: collection)
-                                if let placeholderForCreatedAsset = creationRequest.placeholderForCreatedAsset {
-                                    request?.addAssets([placeholderForCreatedAsset] as NSArray)
-                                }
+                            let creationRequest = PHAssetCreationRequest.forAsset()
+                            let options = PHAssetResourceCreationOptions()
+                            if let filename = filename {
+                                options.originalFilename = filename
+                            }
+                            options.shouldMoveFile = true
+                            creationRequest.addResource(with: .video, fileURL: URL(fileURLWithPath: tempFile.path), options: options)
+                            creationRequest.creationDate = creationDate
+                            let request = PHAssetCollectionChangeRequest(for: collection)
+                            if let placeholderForCreatedAsset = creationRequest.placeholderForCreatedAsset {
+                                request?.addAssets([placeholderForCreatedAsset] as NSArray)
                             }
                         }, completionHandler: { _, error in
                             if let error = error {
-                                print("\(error)")
+                                Logger.shared.log("StoreDownloadedMedia", "failed to save video: \(error)")
                             }
                             TempBox.shared.dispose(tempFile)
                         })
