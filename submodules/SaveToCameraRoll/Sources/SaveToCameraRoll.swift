@@ -168,24 +168,41 @@ public func saveToCameraRoll(context: AccountContext, postbox: Postbox, userLoca
                             })
                         }
                     } else {
-                        PHPhotoLibrary.shared().performChanges({
-                            if isImage {
+                        if isImage {
+                            PHPhotoLibrary.shared().performChanges({
                                 if let imageData = try? Data(contentsOf: URL(fileURLWithPath: mainData.path)) {
                                     PHAssetCreationRequest.forAsset().addResource(with: .photo, data: imageData, options: nil)
                                 }
-                            } else {
-                                if let _ = try? FileManager.default.copyItem(atPath: mainData.path, toPath: tempVideoPath) {
-                                    PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: URL(fileURLWithPath: tempVideoPath))
+                            }, completionHandler: { _, error in
+                                if let error {
+                                    print("\(error)")
                                 }
+                                subscriber.putNext(1.0)
+                                subscriber.putCompletion()
+                            })
+                        } else {
+                            do {
+                                try FileManager.default.copyItem(atPath: mainData.path, toPath: tempVideoPath)
+                            } catch {
+                                print("saveToCameraRoll: failed to copy video to temp: \(error)")
+                                subscriber.putNext(1.0)
+                                subscriber.putCompletion()
+                                return
                             }
-                        }, completionHandler: { _, error in
-                            if let error {
-                                print("\(error)")
-                            }
-                            let _ = try? FileManager.default.removeItem(atPath: tempVideoPath)
-                            subscriber.putNext(1.0)
-                            subscriber.putCompletion()
-                        })
+                            PHPhotoLibrary.shared().performChanges({
+                                let creationRequest = PHAssetCreationRequest.forAsset()
+                                let options = PHAssetResourceCreationOptions()
+                                options.shouldMoveFile = true
+                                creationRequest.addResource(with: .video, fileURL: URL(fileURLWithPath: tempVideoPath), options: options)
+                            }, completionHandler: { _, error in
+                                if let error {
+                                    print("\(error)")
+                                }
+                                let _ = try? FileManager.default.removeItem(atPath: tempVideoPath)
+                                subscriber.putNext(1.0)
+                                subscriber.putCompletion()
+                            })
+                        }
                     }
                 })
                 
